@@ -19,9 +19,8 @@
   * { box-sizing: border-box; }
   body { margin: 0; font: 15px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--text); background: var(--bg); }
   main { max-width: 760px; margin: 0 auto; padding: 28px 18px 40px; }
-  h1 { font-size: 26px; margin: 0 0 4px; color: var(--green); letter-spacing: -0.01em; }
+  h1 { font-size: 26px; margin: 0 0 18px; color: var(--green); letter-spacing: -0.01em; }
   h2 { font-size: 17px; margin: 0 0 10px; }
-  .lead { margin: 0 0 22px; color: var(--muted); }
   .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 18px; margin: 0 0 16px; }
   dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 0 0 14px; }
   dt { color: var(--muted); }
@@ -55,20 +54,19 @@
 <body>
 <main>
   <h1>GEE Tile Merger</h1>
-  <p class="lead">Joins the tiles of an Earth Engine download into one GeoTIFF at full resolution, right in your browser. No installation, no QGIS needed.</p>
 
   <section class="card" id="appCard" hidden>
-    <h2>Ready to join</h2>
+    <h2>From GEE Data Downloader</h2>
     <dl id="appInfo"></dl>
     <button id="appStart" type="button">Save as one file</button>
     <p class="hint" id="appHint"></p>
   </section>
 
   <section class="card" id="diskCard">
-    <h2 id="diskTitle">Join tiles you already downloaded</h2>
+    <h2>Local tiles</h2>
     <label class="drop" id="drop">
       <input type="file" id="fileInput" multiple accept=".tif,.tiff,image/tiff">
-      <span id="dropText">Drop all .tif tiles of one file here, or click to choose them</span>
+      <span id="dropText">Drop .tif tiles here or click to select</span>
     </label>
     <dl id="diskInfo" hidden></dl>
     <div class="fields" id="diskFields" hidden>
@@ -87,13 +85,11 @@
   </section>
 
   <section class="card">
-    <h2>How it works</h2>
+    <h2>Notes</h2>
     <ul class="notes">
-      <li>Earth Engine limits each direct download to about 48 MB, so the GEE Data Downloader splits large files into tiles. This page puts them back together.</li>
-      <li>Pixels are copied exactly as they are: same grid, same resolution, same values. The result is a tiled GeoTIFF with Deflate compression, band names and the no-data value set.</li>
-      <li>Everything runs on your computer. Tiles come straight from Google to your browser and nothing is uploaded anywhere.</li>
-      <li>Chrome and Edge write the file straight to disk, so size is not a problem. Other browsers build it in memory first, which works up to about 1 to 2 GB.</li>
-      <li>Earth Engine download links expire after a while. If tiles fail to download, click Download in the app again and open the new link.</li>
+      <li>Output: GeoTIFF, 256 x 256 blocks, Deflate. Pixel values, grid and CRS are unchanged.</li>
+      <li>Chrome / Edge: written directly to disk. Other browsers: built in memory, max about 1-2 GB.</li>
+      <li>Earth Engine links expire. If a tile fails, click Download again in the app.</li>
     </ul>
   </section>
 
@@ -160,10 +156,8 @@ function showJob(job) {
     ['Uncompressed', 'about ' + mb(est)]
   ]);
   $('appCard').hidden = false;
-  $('diskTitle').textContent = 'Or join tiles you already downloaded';
-  $('appHint').textContent = window.showSaveFilePicker ?
-      'You choose where to save, then the tiles are downloaded and written one by one.' :
-      'This browser cannot write straight to disk, so the file is built in memory (fine up to about 1 to 2 GB). Chrome or Edge has no size limit.';
+  $('appHint').textContent = window.showSaveFilePicker ? '' :
+      'This browser keeps the file in memory (max about 1-2 GB). Use Chrome or Edge for larger files.';
   $('appStart').addEventListener('click', () => run({
     name: job.name, bandNames: job.bands, nodata: job.nodata, rgb: !!job.rgb, geo: geoFromEpsg(job.crs),
     layout: {x0: g.x0, y0: g.y0, sx: g.px, sy: g.py || g.px, width: g.w, height: g.h},
@@ -224,7 +218,7 @@ async function takeFiles(list) {
   $('diskInfo').hidden = true;
   $('diskFields').hidden = true;
   if (!diskFiles.length) {
-    $('dropText').textContent = 'No .tif files in that selection. Drop the tiles of one file here, or click to choose them';
+    $('dropText').textContent = 'No .tif files selected';
     return;
   }
   $('dropText').textContent = 'Reading ' + diskFiles.length + ' file(s)...';
@@ -246,7 +240,7 @@ async function takeFiles(list) {
     $('diskInfo').hidden = false;
     $('diskFields').hidden = false;
     $('diskStart').disabled = false;
-    $('dropText').textContent = diskFiles.length + ' file(s) selected. Drop or click to choose others';
+    $('dropText').textContent = diskFiles.length + ' file(s) selected';
   } catch (e) {
     $('dropText').textContent = 'Could not read these files: ' + e.message;
   }
@@ -340,7 +334,7 @@ async function run(job) {
       $('result').append(a);
       a.click();
     } else {
-      $('result').textContent = 'Saved as ' + sink.label + '. Open it in QGIS, ArcGIS or any GIS software.';
+      $('result').textContent = 'Saved: ' + sink.label;
     }
   } catch (e) {
     await sink.abort();
