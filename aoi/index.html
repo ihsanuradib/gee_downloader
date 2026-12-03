@@ -1,0 +1,289 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Boundary file for GEE Data Downloader</title>
+<meta name="description" content="Open a shapefile, GeoJSON, KML or KMZ boundary as the area of interest in the GEE Data Downloader app. Read in the browser, nothing is uploaded.">
+<style>
+  :root {
+    --green: #1b5e20; --green-soft: #e8f2e9; --text: #222; --muted: #626262; --line: #d9d9d9;
+    --bg: #f6f7f5; --card: #fff; --error: #b71c1c; --error-soft: #fdecea;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --green: #81c784; --green-soft: #1e2e20; --text: #e6e6e6; --muted: #a3a3a3; --line: #3a3a3a;
+      --bg: #151715; --card: #1e211e; --error: #ef9a9a; --error-soft: #3a1f1f;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--text); background: var(--bg); }
+  main { max-width: 760px; margin: 0 auto; padding: 28px 18px 40px; }
+  h1 { font-size: 26px; margin: 0 0 6px; color: var(--green); letter-spacing: -0.01em; }
+  .lead { margin: 0 0 18px; color: var(--muted); }
+  h2 { font-size: 17px; margin: 0 0 10px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 18px; margin: 0 0 16px; }
+  dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 0 0 14px; }
+  dt { color: var(--muted); }
+  dd { margin: 0; overflow-wrap: anywhere; }
+  button, a.button { font: inherit; font-weight: 600; border: 0; border-radius: 8px; padding: 10px 18px; cursor: pointer;
+           background: var(--green); color: #fff; text-decoration: none; display: inline-block; }
+  @media (prefers-color-scheme: dark) { button, a.button { color: #102312; } }
+  a.button[aria-disabled="true"] { opacity: 0.45; pointer-events: none; }
+  button.secondary { background: transparent; color: var(--green); border: 1px solid var(--green); }
+  button:disabled { opacity: 0.45; cursor: default; }
+  .actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  .drop { display: block; border: 2px dashed var(--line); border-radius: 10px; padding: 26px 16px; text-align: center;
+          color: var(--muted); cursor: pointer; margin: 0 0 8px; }
+  .drop.over, .drop:focus-within { border-color: var(--green); background: var(--green-soft); color: var(--text); }
+  .drop input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+  .fields { display: flex; flex-wrap: wrap; gap: 10px 16px; margin: 0 0 14px; }
+  .fields label { display: flex; flex-direction: column; font-size: 13px; color: var(--muted); flex: 1 1 200px; }
+  .fields input, .fields select { font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line);
+                                  border-radius: 6px; padding: 7px 9px; margin-top: 3px; }
+  .hint { font-size: 13px; color: var(--muted); margin: 8px 0 0; }
+  #epsgHint { margin: -6px 0 14px; }
+  .preview { width: 100%; height: 260px; display: block; background: var(--bg); border: 1px solid var(--line);
+             border-radius: 8px; margin: 0 0 14px; }
+  .preview path { fill: var(--green-soft); stroke: var(--green); stroke-width: 1.5; fill-rule: evenodd;
+                  vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+  .errorbox { background: var(--error-soft); color: var(--error); border-radius: 8px; padding: 10px 12px; margin: 0 0 14px; }
+  ul.notes { margin: 0; padding-left: 18px; color: var(--muted); font-size: 14px; }
+  ul.notes li { margin: 0 0 6px; }
+  footer { margin-top: 26px; font-size: 13px; color: var(--muted); font-weight: 600; }
+  footer a { color: var(--green); }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Boundary file</h1>
+  <p class="lead">Opens a boundary from your computer as the area of interest in GEE Data Downloader.</p>
+
+  <section class="card">
+    <h2>File</h2>
+    <label class="drop" id="drop">
+      <input type="file" id="fileInput" multiple
+             accept=".zip,.shp,.shx,.dbf,.prj,.cpg,.geojson,.json,.kml,.kmz">
+      <span id="dropText">Drop a shapefile (.zip, or .shp + .dbf + .prj together), GeoJSON, KML or KMZ here, or click to select</span>
+    </label>
+    <p class="hint">The file is read in this browser only. Nothing is uploaded.</p>
+  </section>
+
+  <section class="card" id="areaCard" hidden>
+    <h2>Area</h2>
+    <div class="errorbox" id="error" hidden></div>
+    <div class="fields">
+      <label id="layerField" hidden>Layer <select id="layerSelect"></select></label>
+      <label id="epsgField" hidden>EPSG code of the file <input id="epsgInput" inputmode="numeric" placeholder="e.g. 32748" spellcheck="false"></label>
+      <label id="fieldField" hidden>Pick features by field (optional) <select id="fieldSelect"></select></label>
+      <label id="valueField" hidden>Value <select id="valueSelect"></select></label>
+    </div>
+    <p class="hint" id="epsgHint" hidden>This file has no projection. Supported codes: WGS 84 / UTM (326xx, 327xx),
+      DGN95 / Indonesia TM-3 (23830 to 23845), Web Mercator (3857). For other projections use a shapefile with its .prj.</p>
+    <svg class="preview" id="preview" role="img" aria-label="Outline of the area" hidden></svg>
+    <dl id="info"></dl>
+    <div class="actions">
+      <a class="button" id="openApp" href="#" aria-disabled="true">Open in GEE Data Downloader</a>
+      <button class="secondary" id="copyLink" type="button" disabled>Copy link</button>
+    </div>
+    <p class="hint" id="linkHint"></p>
+  </section>
+
+  <section class="card">
+    <h2>Notes</h2>
+    <ul class="notes">
+      <li>Polygons only. Points and lines in the file are skipped.</li>
+      <li>Shapefile projections are read from the .prj file. GeoJSON and KML are WGS 84.</li>
+      <li>Large boundaries are simplified to at most 5,000 corners so the link stays short. The page shows how far the outline moved.</li>
+    </ul>
+  </section>
+
+  <footer>Part of <a href="https://ee-ihsanuradib1.projects.earthengine.app/view/geedownloader">GEE Data Downloader</a> · Created by M Ihsanur Adib</footer>
+</main>
+
+<script type="module">
+import proj4 from 'https://cdn.jsdelivr.net/npm/proj4@2.23.0/+esm';
+import {readFiles, needsCrs, toWgs84, distinctValues, filterFeatures, packAoi, appLink, areaKm2, boundsOf} from './aoi.js';
+
+const $ = (id) => document.getElementById(id);
+const ALL = '';
+let layers = [];
+let layer = null;
+let link = '';
+
+function num(x, digits) {
+  return x.toLocaleString('en-US', {minimumFractionDigits: digits, maximumFractionDigits: digits});
+}
+
+function fillInfo(rows) {
+  const dl = $('info');
+  dl.replaceChildren();
+  for (const [k, v] of rows) {
+    const dt = document.createElement('dt');
+    dt.textContent = k;
+    const dd = document.createElement('dd');
+    dd.textContent = v;
+    dl.append(dt, dd);
+  }
+}
+
+function setOptions(select, items) {
+  select.replaceChildren(...items.map(([value, label]) => {
+    const o = document.createElement('option');
+    o.value = value;
+    o.textContent = label;
+    return o;
+  }));
+}
+
+function showError(text) {
+  $('error').textContent = text || '';
+  $('error').hidden = !text;
+}
+
+function setLink(href) {
+  link = href;
+  $('openApp').href = href || '#';
+  $('openApp').setAttribute('aria-disabled', href ? 'false' : 'true');
+  $('copyLink').disabled = !href;
+  $('linkHint').textContent = '';
+}
+
+function drawPreview(polygons) {
+  const svg = $('preview');
+  const [x0, y0, x1, y1] = boundsOf(polygons);
+  const k = Math.cos((y0 + y1) / 2 * Math.PI / 180);
+  const w = Math.max((x1 - x0) * k, 1e-9);
+  const h = Math.max(y1 - y0, 1e-9);
+  const pad = Math.max(w, h) * 0.04;
+  svg.setAttribute('viewBox', [-pad, -pad, w + 2 * pad, h + 2 * pad].join(' '));
+  const d = polygons.map((poly) => poly.map((ring) =>
+    'M' + ring.map((p) => ((p[0] - x0) * k).toFixed(6) + ' ' + (y1 - p[1]).toFixed(6)).join('L') + 'Z').join('')).join('');
+  const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  path.setAttribute('d', d);
+  svg.replaceChildren(path);
+  svg.removeAttribute('hidden');   // SVG elements have no .hidden property
+}
+
+async function takeFiles(list) {
+  const files = Array.from(list);
+  if (!files.length) return;
+  $('dropText').textContent = 'Reading ' + files.map((f) => f.name).join(', ') + '...';
+  $('areaCard').hidden = false;
+  $('preview').setAttribute('hidden', '');
+  fillInfo([]);
+  setLink('');
+  showError('');
+  try {
+    const read = await Promise.all(files.map(async (f) => ({name: f.name, bytes: new Uint8Array(await f.arrayBuffer())})));
+    const res = await readFiles(read, DOMParser);
+    layers = res.layers.filter((l) => l.features.length);
+    const empty = res.layers.filter((l) => !l.features.length);
+    const notes = res.notes.concat(empty.map((l) => l.name + ' has no polygons' +
+        (l.skipped ? ' (' + l.skipped + ' points or lines).' : '.')));
+    $('dropText').textContent = files.length === 1 ? files[0].name : files.length + ' files: ' + files.map((f) => f.name).join(', ');
+    if (!layers.length) {
+      $('layerField').hidden = $('fieldField').hidden = $('valueField').hidden = $('epsgField').hidden = $('epsgHint').hidden = true;
+      showError(notes.join(' ') || 'No polygons found in this file.');
+      return;
+    }
+    setOptions($('layerSelect'), layers.map((l, i) => [String(i), l.name + ' (' + l.kind + ', ' + l.features.length + ' features)']));
+    $('layerField').hidden = layers.length < 2;
+    selectLayer(0, notes);
+  } catch (e) {
+    $('dropText').textContent = 'Drop a shapefile (.zip, or .shp + .dbf + .prj together), GeoJSON, KML or KMZ here, or click to select';
+    showError('Could not read this file: ' + (e.message || e));
+  }
+}
+
+function selectLayer(i, notes) {
+  layer = layers[i];
+  layer.notes = notes || layer.notes || [];
+  const ask = needsCrs(layer);
+  $('epsgField').hidden = !ask;
+  $('epsgHint').hidden = !ask;
+  if (!ask) $('epsgInput').value = '';
+  setOptions($('fieldSelect'), [[ALL, 'All features']].concat(layer.fields.map((f) => [f, f])));
+  $('fieldField').hidden = !layer.fields.length || layer.features.length < 2;
+  $('valueField').hidden = true;
+  update();
+}
+
+function selectField() {
+  const field = $('fieldSelect').value;
+  if (!field) {
+    $('valueField').hidden = true;
+    update();
+    return;
+  }
+  const values = distinctValues(layer.features, field).slice(0, 2000);
+  setOptions($('valueSelect'), [[ALL, 'All values']].concat(values.map((v) => [v, v])));
+  $('valueField').hidden = false;
+  update();
+}
+
+function update() {
+  setLink('');
+  showError('');
+  const ask = needsCrs(layer);
+  const epsg = $('epsgInput').value.trim();
+  if (ask && !epsg) {
+    $('preview').setAttribute('hidden', '');
+    fillInfo([['File', layer.name + ' (' + layer.kind + ')'], ['Features', String(layer.features.length)]]);
+    return;
+  }
+  try {
+    const all = toWgs84(layer, proj4, ask ? epsg : null);
+    const field = $('fieldField').hidden ? '' : $('fieldSelect').value;
+    const value = field && !$('valueField').hidden ? $('valueSelect').value : '';
+    const chosen = filterFeatures(all, field, value);
+    if (!chosen.length) throw new Error('No features match this choice.');
+    const pack = packAoi(chosen);
+    const polysIn = chosen.reduce((list, f) => list.concat(f.polygons), []);
+    const areaIn = areaKm2(polysIn);
+    const areaOut = areaKm2(pack.polygons);
+    const name = layer.name + (field && value ? ' (' + field + ' = ' + value + ')' : '');
+    const rows = [
+      ['File', layer.name + ' (' + layer.kind + ')'],
+      ['Projection', ask ? 'EPSG:' + epsg : layer.crs ? layer.crs.label : 'WGS 84'],
+      ['Features', chosen.length + (chosen.length < all.length ? ' of ' + all.length : '') +
+          (layer.skipped ? ', ' + layer.skipped + ' points or lines skipped' : '')],
+      ['Area', num(areaIn, areaIn < 10 ? 3 : 1) + ' km2'],
+      ['Corners', pack.tolerance > 0 ?
+          num(pack.verticesIn, 0) + ', simplified to ' + num(pack.vertices, 0) + ' for the link (outline moved up to about ' +
+          num(pack.tolerance, pack.tolerance < 10 ? 1 : 0) + ' m, area change ' +
+          num(100 * (areaOut - areaIn) / areaIn, 2) + '%)' :
+          num(pack.vertices, 0)]
+    ];
+    if (layer.notes.length) rows.push(['Also in the files', layer.notes.join(' ')]);
+    fillInfo(rows);
+    drawPreview(pack.polygons);
+    setLink(appLink(pack.text, name));
+  } catch (e) {
+    $('preview').setAttribute('hidden', '');
+    fillInfo([['File', layer.name + ' (' + layer.kind + ')']]);
+    showError(e.message || String(e));
+  }
+}
+
+$('fileInput').addEventListener('change', (e) => takeFiles(e.target.files));
+const drop = $('drop');
+['dragenter', 'dragover'].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add('over'); }));
+['dragleave', 'drop'].forEach((ev) => drop.addEventListener(ev, () => drop.classList.remove('over')));
+drop.addEventListener('drop', (e) => { e.preventDefault(); takeFiles(e.dataTransfer.files); });
+$('layerSelect').addEventListener('change', () => selectLayer(Number($('layerSelect').value)));
+$('fieldSelect').addEventListener('change', selectField);
+$('valueSelect').addEventListener('change', update);
+$('epsgInput').addEventListener('change', update);
+$('copyLink').addEventListener('click', async () => {
+  try {
+    await navigator.clipboard.writeText(link);
+    $('linkHint').textContent = 'Link copied. Paste it into the address bar of any browser.';
+  } catch (e) {
+    $('linkHint').textContent = 'Copying was blocked by the browser. Right-click the green button and copy the link instead.';
+  }
+});
+</script>
+</body>
+</html>
