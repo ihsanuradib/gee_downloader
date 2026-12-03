@@ -1,14 +1,13 @@
 # GEE Data Downloader
 
-Google Earth Engine app that pulls Sentinel-2, Landsat, Sentinel-1, AlphaEarth embeddings or any Earth Engine dataset over an area of interest, by single date, month, quarter or year, and exports the result to Google Drive or as GeoTIFF downloads.
+Google Earth Engine app that pulls Sentinel-2, Landsat, Sentinel-1, AlphaEarth embeddings or any Earth Engine dataset over an area of interest, by single date, month, quarter or year, and downloads the result as GeoTIFF files.
 
-Project page: https://ihsanuradib.github.io/gee_downloader/
+App: https://ee-ihsanuradib1.projects.earthengine.app/view/geedownloader
 
 ## Contents
 
-- `app/gee_data_downloader.js`: the Earth Engine app. Paste it into a new script in the [Code Editor](https://code.earthengine.google.com/) and click Run.
 - `merge/`: GEE Tile Merger, a web page that joins the download tiles of one file into a single GeoTIFF. Live at https://ihsanuradib.github.io/gee_downloader/merge/
-- `index.html`, `img/`: project page.
+- `index.html`: forwards https://ihsanuradib.github.io/gee_downloader/ to the app.
 
 ## App
 
@@ -16,8 +15,8 @@ Project page: https://ihsanuradib.github.io/gee_downloader/
 - Area of interest: rectangle or polygon drawn on the map, or a shapefile uploaded as a table asset.
 - Time: single dates ranked by the clear share inside the AOI (Cloud Score+ for Sentinel-2, QA_PIXEL for Landsat), or monthly, quarterly and yearly periods as a cloud-masked median or the clearest day.
 - Map layers: composites, NDVI, NDWI, NDMI, NBR, a custom RGB or a single band, each stretched to 2-98% inside the AOI.
-- Output: one file per layer, composites, indices, all bands, custom bands or 8-bit pictures. Drive export runs from the Code Editor Tasks tab. Direct downloads are split into tiles of up to 40 MB (Earth Engine allows about 48 MB per request), each a .zip with one GeoTIFF.
-- No-data: 0 for integer files, -Infinity for float downloads, -9999 for float Drive exports, written into the file header.
+- Output: one file per layer, composites, indices, all bands, custom bands or 8-bit pictures. Downloads are split into tiles of up to 40 MB (Earth Engine allows about 48 MB per request), each a .zip with one GeoTIFF.
+- No-data: 0 for integer files, -Infinity for float files, written into the file header.
 
 ## Tile Merger
 
