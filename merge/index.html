@@ -1,0 +1,373 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GEE Tile Merger</title>
+<meta name="description" content="Join Google Earth Engine download tiles into one GeoTIFF at full resolution, in the browser.">
+<style>
+  :root {
+    --green: #1b5e20; --green-soft: #e8f2e9; --text: #222; --muted: #626262; --line: #d9d9d9;
+    --bg: #f6f7f5; --card: #fff; --error: #b71c1c; --error-soft: #fdecea;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --green: #81c784; --green-soft: #1e2e20; --text: #e6e6e6; --muted: #a3a3a3; --line: #3a3a3a;
+      --bg: #151715; --card: #1e211e; --error: #ef9a9a; --error-soft: #3a1f1f;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--text); background: var(--bg); }
+  main { max-width: 760px; margin: 0 auto; padding: 28px 18px 40px; }
+  h1 { font-size: 26px; margin: 0 0 18px; color: var(--green); letter-spacing: -0.01em; }
+  h2 { font-size: 17px; margin: 0 0 10px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 18px; margin: 0 0 16px; }
+  dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 0 0 14px; }
+  dt { color: var(--muted); }
+  dd { margin: 0; overflow-wrap: anywhere; }
+  button { font: inherit; font-weight: 600; border: 0; border-radius: 8px; padding: 10px 18px; cursor: pointer;
+           background: var(--green); color: #fff; }
+  @media (prefers-color-scheme: dark) { button { color: #102312; } }
+  button:disabled { opacity: 0.45; cursor: default; }
+  button.secondary { background: transparent; color: var(--green); border: 1px solid var(--green); }
+  .drop { display: block; border: 2px dashed var(--line); border-radius: 10px; padding: 26px 16px; text-align: center;
+          color: var(--muted); cursor: pointer; margin: 0 0 12px; }
+  .drop.over, .drop:focus-within { border-color: var(--green); background: var(--green-soft); color: var(--text); }
+  .drop input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+  .fields { display: flex; flex-wrap: wrap; gap: 10px 16px; margin: 0 0 14px; }
+  .fields label { display: flex; flex-direction: column; font-size: 13px; color: var(--muted); flex: 1 1 200px; }
+  .fields input { font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 6px;
+                  padding: 7px 9px; margin-top: 3px; }
+  .hint { font-size: 13px; color: var(--muted); margin: 10px 0 0; }
+  .bar { height: 10px; background: var(--green-soft); border-radius: 5px; overflow: hidden; margin: 6px 0 10px; }
+  .bar > div { height: 100%; width: 0; background: var(--green); transition: width 0.2s; }
+  .status { font-weight: 600; margin: 0; }
+  .status.error { color: var(--error); }
+  .errorbox { background: var(--error-soft); color: var(--error); border-radius: 8px; padding: 10px 12px; margin: 10px 0 0; }
+  .done a { color: var(--green); font-weight: 600; }
+  ul.notes { margin: 0; padding-left: 18px; color: var(--muted); font-size: 14px; }
+  ul.notes li { margin: 0 0 6px; }
+  footer { margin-top: 26px; font-size: 13px; color: var(--muted); font-weight: 600; }
+  footer a { color: var(--green); }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1>GEE Tile Merger</h1>
+
+  <section class="card" id="appCard" hidden>
+    <h2>From GEE Data Downloader</h2>
+    <dl id="appInfo"></dl>
+    <button id="appStart" type="button">Save as one file</button>
+    <p class="hint" id="appHint"></p>
+  </section>
+
+  <section class="card" id="diskCard">
+    <h2>Local tiles</h2>
+    <label class="drop" id="drop">
+      <input type="file" id="fileInput" multiple accept=".tif,.tiff,image/tiff">
+      <span id="dropText">Drop .tif tiles here or click to select</span>
+    </label>
+    <dl id="diskInfo" hidden></dl>
+    <div class="fields" id="diskFields" hidden>
+      <label>Output file name <input id="outName" spellcheck="false"></label>
+      <label>No-data value <input id="ndInput" inputmode="decimal"></label>
+    </div>
+    <button id="diskStart" type="button" disabled>Save as one file</button>
+  </section>
+
+  <section class="card" id="progressCard" hidden>
+    <h2>Progress</h2>
+    <p class="status" id="status"></p>
+    <div class="bar"><div id="barFill"></div></div>
+    <p class="hint" id="detail"></p>
+    <div id="result" class="done"></div>
+  </section>
+
+  <section class="card">
+    <h2>Notes</h2>
+    <ul class="notes">
+      <li>Output: GeoTIFF, 256 x 256 blocks, Deflate. Pixel values, grid and CRS are unchanged.</li>
+      <li>Chrome / Edge: written directly to disk. Other browsers: built in memory, max about 1-2 GB.</li>
+      <li>Earth Engine links expire. If a tile fails, click Download again in the app.</li>
+    </ul>
+  </section>
+
+  <footer>Part of <a href="../">GEE Data Downloader</a> · Created by M Ihsanur Adib</footer>
+</main>
+
+<script type="module">
+import * as GeoTIFF from 'https://cdn.jsdelivr.net/npm/geotiff@2.1.3/+esm';
+import {mergeTiles, layoutFromFiles, defaultNoData, typeName, geoFromEpsg, isNpy} from './merger.js';
+
+const $ = (id) => document.getElementById(id);
+const ALLOWED_HOSTS = ['earthengine.googleapis.com', 'earthengine-highvolume.googleapis.com', 'localhost', '127.0.0.1'];
+const BYTES = {uint8: 1, int8: 1, uint16: 2, int16: 2, uint32: 4, int32: 4, float: 4, float32: 4, float64: 8};
+let running = false;
+
+function mb(n) {
+  return n >= 1e9 ? (n / 1e9).toFixed(2) + ' GB' : (n / 1e6).toFixed(1) + ' MB';
+}
+
+function fillInfo(dl, rows) {
+  dl.replaceChildren();
+  for (const [k, v] of rows) {
+    const dt = document.createElement('dt');
+    dt.textContent = k;
+    const dd = document.createElement('dd');
+    dd.textContent = v;
+    dl.append(dt, dd);
+  }
+}
+
+// ---- Job from the GEE Data Downloader (#job=...) ---------------------------------
+function readJob() {
+  const m = location.hash.match(/^#job=(.+)$/);
+  if (!m) return null;
+  let job;
+  try {
+    job = JSON.parse(decodeURIComponent(m[1]));
+  } catch (e) {
+    showError('This link is damaged (it may have been cut off while copying). Open it again from the app.');
+    return null;
+  }
+  // tiles: [[url suffix, column, row], ...], positions in pixels of the joined grid
+  const tiles = (job.tiles || []).map((t) => ({url: (job.base || '') + t[0], col: t[1], row: t[2]}));
+  const bad = tiles.filter((t) => {
+    try { return !ALLOWED_HOSTS.includes(new URL(t.url).hostname); } catch (e) { return true; }
+  });
+  if (!tiles.length || bad.length || !job.grid || !job.crs) {
+    showError('This link does not contain Earth Engine tiles. Open it again from the app.');
+    return null;
+  }
+  job.list = tiles;
+  return job;
+}
+
+function showJob(job) {
+  const g = job.grid;
+  const est = g.w * g.h * (job.bands ? job.bands.length : 1) * (BYTES[job.type] || 4);
+  fillInfo($('appInfo'), [
+    ['File', job.name + '.tif'],
+    ['Tiles', String(job.list.length)],
+    ['Size', g.w.toLocaleString('en-US') + ' x ' + g.h.toLocaleString('en-US') + ' px, ' + job.crs],
+    ['Bands', job.bands ? job.bands.join(', ') : 'unknown'],
+    ['Pixel type', (job.type || 'unknown') + ', no-data ' + job.nodata],
+    ['Uncompressed', 'about ' + mb(est)]
+  ]);
+  $('appCard').hidden = false;
+  $('appHint').textContent = window.showSaveFilePicker ? '' :
+      'This browser keeps the file in memory (max about 1-2 GB). Use Chrome or Edge for larger files.';
+  $('appStart').addEventListener('click', () => run({
+    name: job.name, bandNames: job.bands, nodata: job.nodata, rgb: !!job.rgb, geo: geoFromEpsg(job.crs),
+    layout: {x0: g.x0, y0: g.y0, sx: g.px, sy: g.py || g.px, width: g.w, height: g.h},
+    sources: job.list.map((t, i) => ({name: 'tile ' + (i + 1), col: t.col, row: t.row, load: () => fetchTile(t.url)}))
+  }));
+}
+
+// Downloads one tile, retrying network hiccups and server errors; expired links fail fast.
+async function fetchTile(url) {
+  for (let attempt = 1; ; attempt++) {
+    let res;
+    try {
+      res = await fetch(url, {mode: 'cors', credentials: 'omit'});
+    } catch (e) {
+      if (attempt >= 4) throw new Error('Network error while downloading a tile. Check your connection and try again.');
+      await new Promise((r) => setTimeout(r, 3000 * attempt));
+      continue;
+    }
+    if (res.status === 204) {
+      throw new Error('A download manager (for example IDM) took the tile instead of passing it to this page. ' +
+          'Add earthengine.googleapis.com to its list of sites not to download from, or pause its browser ' +
+          'integration while joining, then click the button again.');
+    }
+    if (res.ok) {
+      const buf = await res.arrayBuffer();
+      const head = new Uint8Array(buf, 0, Math.min(4, buf.byteLength));
+      const tiff = (head[0] === 0x49 && head[1] === 0x49) || (head[0] === 0x4d && head[1] === 0x4d);
+      if (!tiff && !isNpy(buf)) {
+        throw new Error('Earth Engine sent something that is not image data: ' +
+            new TextDecoder().decode(buf.slice(0, 200)));
+      }
+      return buf;
+    }
+    if (res.status >= 400 && res.status < 500) {
+      let detail = '';
+      try { detail = (await res.text()).slice(0, 200); } catch (e) { /* ignore */ }
+      throw new Error('Earth Engine refused the tile link (HTTP ' + res.status + '). The links have most likely expired: ' +
+          'go back to the app, click Download again and open the new link. ' + detail);
+    }
+    if (attempt >= 4) throw new Error('Earth Engine kept failing (HTTP ' + res.status + '). Try again in a few minutes.');
+    await new Promise((r) => setTimeout(r, 5000 * attempt));
+  }
+}
+
+// ---- Tiles from disk -----------------------------------------------------------------
+let diskFiles = [];
+let diskLayout = null;
+let diskFirst = null;
+
+function commonName(names) {
+  const bases = names.map((n) => n.replace(/\.tiff?$/i, '').replace(/[_-]?tile\d+$/i, '').replace(/-\d{10}-\d{10}$/, ''));
+  return bases.every((b) => b === bases[0]) && bases[0] ? bases[0] : 'merged';
+}
+
+async function takeFiles(list) {
+  diskFiles = Array.from(list).filter((f) => /\.tiff?$/i.test(f.name)).sort((a, b) => a.name.localeCompare(b.name));
+  $('diskStart').disabled = true;
+  $('diskInfo').hidden = true;
+  $('diskFields').hidden = true;
+  if (!diskFiles.length) {
+    $('dropText').textContent = 'No .tif files selected';
+    return;
+  }
+  $('dropText').textContent = 'Reading ' + diskFiles.length + ' file(s)...';
+  try {
+    const {layout, infos} = await layoutFromFiles(GeoTIFF, diskFiles);
+    const t = infos[0];
+    diskLayout = layout;
+    diskFirst = t;
+    const total = diskFiles.reduce((s, f) => s + f.size, 0);
+    fillInfo($('diskInfo'), [
+      ['Files', diskFiles.length + ' (' + mb(total) + ')'],
+      ['Joined size', layout.width.toLocaleString('en-US') + ' x ' + layout.height.toLocaleString('en-US') + ' px'],
+      ['Bands', String(t.spp)],
+      ['Pixel type', typeName(t.sampleFormat, t.bits)],
+      ['Pixel size', String(+t.sx.toPrecision(10))]
+    ]);
+    $('outName').value = commonName(diskFiles.map((f) => f.name));
+    $('ndInput').value = t.nodata !== null ? t.nodata : defaultNoData(t.sampleFormat);
+    $('diskInfo').hidden = false;
+    $('diskFields').hidden = false;
+    $('diskStart').disabled = false;
+    $('dropText').textContent = diskFiles.length + ' file(s) selected';
+  } catch (e) {
+    $('dropText').textContent = 'Could not read these files: ' + e.message;
+  }
+}
+
+$('fileInput').addEventListener('change', (e) => takeFiles(e.target.files));
+const drop = $('drop');
+['dragenter', 'dragover'].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add('over'); }));
+['dragleave', 'drop'].forEach((ev) => drop.addEventListener(ev, () => drop.classList.remove('over')));
+drop.addEventListener('drop', (e) => { e.preventDefault(); takeFiles(e.dataTransfer.files); });
+$('diskStart').addEventListener('click', () => {
+  run({
+    name: ($('outName').value || 'merged').replace(/\.tiff?$/i, ''),
+    bandNames: null,
+    nodata: $('ndInput').value.trim(),
+    rgb: diskFirst.spp === 3 && diskFirst.bits === 8 && diskFirst.sampleFormat === 1,
+    layout: diskLayout,
+    sources: diskFiles.map((f) => ({name: f.name, load: async () => f}))
+  });
+});
+
+// ---- Output: straight to disk (Chrome, Edge) or in memory ------------------------------
+async function openSink(name) {
+  if (window.showSaveFilePicker) {
+    const handle = await window.showSaveFilePicker({
+      suggestedName: name + '.tif',
+      types: [{description: 'GeoTIFF', accept: {'image/tiff': ['.tif', '.tiff']}}]
+    });
+    const w = await handle.createWritable();
+    return {
+      label: handle.name,
+      write: (position, data) => w.write({type: 'write', position, data}),
+      close: async () => { await w.close(); return null; },
+      abort: async () => { try { await w.abort(); } catch (e) { /* ignore */ } }
+    };
+  }
+  const parts = [];
+  let header = null;
+  return {
+    label: name + '.tif',
+    write: async (position, data) => {
+      if (position === 0) header = data.slice(); else parts.push(data);
+    },
+    close: async () => new Blob([header, ...parts], {type: 'image/tiff'}),
+    abort: async () => { parts.length = 0; }
+  };
+}
+
+async function run(job) {
+  if (running) return;
+  let sink;
+  try {
+    sink = await openSink(job.name);               // must happen right after the click
+  } catch (e) {
+    if (e.name !== 'AbortError') showError('Could not open the file for writing: ' + e.message);
+    return;
+  }
+  running = true;
+  document.querySelectorAll('button').forEach((b) => { b.disabled = true; });
+  $('progressCard').hidden = false;
+  $('result').replaceChildren();
+  setStatus('Starting...');
+  $('barFill').style.width = '0';
+  let lock = null;
+  try { lock = await navigator.wakeLock.request('screen'); } catch (e) { /* not available */ }
+  const started = Date.now();
+  try {
+    setStatus('Downloading tile 1 of ' + job.sources.length + '...');
+    const res = await mergeTiles({
+      GeoTIFF, sources: job.sources, layout: job.layout, bandNames: job.bandNames, nodata: job.nodata, rgb: job.rgb,
+      geo: job.geo, sink,
+      onProgress: (p) => {
+        $('barFill').style.width = (100 * p.done / p.total).toFixed(1) + '%';
+        setStatus(p.done < p.total ? 'Joined ' + p.done + ' of ' + p.total + ' tiles, working on the next one...' :
+            'All ' + p.total + ' tiles joined, finishing the file...');
+        $('detail').textContent = mb(p.bytesIn) + ' read, ' + mb(p.bytesOut) + ' written';
+      }
+    });
+    const blob = await sink.close();
+    const secs = Math.round((Date.now() - started) / 1000);
+    setStatus('Done in ' + (secs >= 90 ? Math.round(secs / 60) + ' min' : secs + ' s') + '.');
+    $('barFill').style.width = '100%';
+    $('detail').textContent = res.width.toLocaleString('en-US') + ' x ' + res.height.toLocaleString('en-US') + ' px, ' +
+        res.bands + ' band(s), ' + res.type + ', no-data ' + res.nodata + ', ' + mb(res.bytes) +
+        (res.bigTiff ? ' (BigTIFF, larger than 4 GB)' : '') + '.';
+    if (blob) {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = sink.label;
+      a.textContent = 'Download ' + sink.label;
+      $('result').append(a);
+      a.click();
+    } else {
+      $('result').textContent = 'Saved: ' + sink.label;
+    }
+  } catch (e) {
+    await sink.abort();
+    setStatus('Stopped.', true);
+    showError(e.message || String(e));
+  } finally {
+    running = false;
+    if (lock) lock.release().catch(() => {});
+    document.querySelectorAll('button').forEach((b) => { b.disabled = false; });
+    $('diskStart').disabled = !diskFiles.length;
+  }
+}
+
+function setStatus(text, isError) {
+  $('status').textContent = text;
+  $('status').classList.toggle('error', !!isError);
+}
+
+function showError(text) {
+  $('progressCard').hidden = false;
+  const box = document.createElement('div');
+  box.className = 'errorbox';
+  box.textContent = text;
+  $('result').replaceChildren(box);
+}
+
+window.addEventListener('beforeunload', (e) => {
+  if (running) { e.preventDefault(); e.returnValue = ''; }
+});
+
+const job = readJob();
+if (job) showJob(job);
+</script>
+</body>
+</html>
