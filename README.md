@@ -1,6 +1,6 @@
 # GEE Data Downloader
 
-Google Earth Engine app that pulls Sentinel-2, Landsat, Sentinel-1, AlphaEarth embeddings or any Earth Engine dataset over an area of interest, by single date, month, quarter or year, and downloads the result as GeoTIFF files.
+Google Earth Engine app that pulls Sentinel-2, Landsat, Sentinel-1, AlphaEarth embeddings, GEM-15 elevation or any Earth Engine dataset over an area of interest, by single date, month, quarter or year, and downloads the result as GeoTIFF files.
 
 App: https://ee-ihsanuradib1.projects.earthengine.app/view/geedownloader
 
@@ -11,10 +11,10 @@ App: https://ee-ihsanuradib1.projects.earthengine.app/view/geedownloader
 
 ## App
 
-- Datasets: Sentinel-2 SR Harmonized, Landsat 8/9 and 4/5/7 SR Collection 2, Sentinel-1 GRD (dB), AlphaEarth Satellite Embedding, or any Image / ImageCollection ID.
+- Datasets: Sentinel-2 SR Harmonized, Landsat 8/9 and 4/5/7 SR Collection 2, Sentinel-1 GRD (dB), AlphaEarth Satellite Embedding, GEM-15 elevation (Google, 15 m DSM + DTM, experimental), or any Image / ImageCollection ID.
 - Area of interest: rectangle or polygon drawn on the map, or a shapefile uploaded as a table asset.
 - Time: single dates ranked by the clear share inside the AOI (Cloud Score+ for Sentinel-2, QA_PIXEL for Landsat), or monthly, quarterly and yearly periods as a cloud-masked median or the clearest day.
-- Map layers: composites, NDVI, NDWI, NDMI, NBR, a custom RGB or a single band, each stretched to 2-98% inside the AOI.
+- Map layers: composites, NDVI, NDWI, NDMI, NBR, a custom RGB or a single band, each stretched to 2-98% inside the AOI. GEM-15 adds bare-earth terrain, surface, height above ground (DSM - DTM) and a hillshade.
 - Output: one file per layer, composites, indices, all bands, custom bands or 8-bit pictures. Downloads are split into tiles of up to 40 MB (Earth Engine allows about 48 MB per request), each a .zip with one GeoTIFF.
 - No-data: 0 for integer files, -Infinity for float files, written into the file header.
 
